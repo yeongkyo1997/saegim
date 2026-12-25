@@ -1,5 +1,6 @@
 mod app;
 mod browser;
+mod card;
 mod light;
 mod quote;
 mod saved;

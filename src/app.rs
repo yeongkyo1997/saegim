@@ -5,7 +5,8 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::browser::{self, Shared};
+use crate::browser::{self, Picture, Shared};
+use crate::card;
 use crate::light::{self, Painter};
 use crate::quote::{LengthClass, Quote, display_text};
 use crate::saved::{Removed, Saved};
@@ -24,8 +25,7 @@ const CLOCK_EVERY: Duration = Duration::from_secs(30);
 struct Page {
     wall: RwSignal<Wall>,
     saved: RwSignal<Saved>,
-    status: RwSignal<String>,
-    notice_timer: StoredValue<Option<TimeoutHandle>>,
+    notice: Notice,
     painter: StoredValue<Option<Rc<Painter>>, LocalStorage>,
 }
 
@@ -44,27 +44,112 @@ fn stop(timer: StoredValue<Option<TimeoutHandle>>) {
     }
 }
 
+/// One status line. A held text stays until the next one, a notification clears itself.
+#[derive(Clone, Copy)]
+struct Notice {
+    text: RwSignal<String>,
+    timer: StoredValue<Option<TimeoutHandle>>,
+}
+
+impl Notice {
+    fn new() -> Self {
+        Self {
+            text: RwSignal::new(String::new()),
+            timer: StoredValue::new(None),
+        }
+    }
+
+    fn hold(self, text: impl Into<String>) {
+        stop(self.timer);
+        self.text.set(text.into());
+    }
+
+    fn notify(self, text: &str) {
+        self.text.set(text.into());
+        restart(self.timer, NOTICE_FOR, move || self.text.set(String::new()));
+    }
+}
+
+#[derive(Clone)]
+enum Card {
+    Making,
+    Ready(Rc<Picture>),
+    Failed,
+}
+
+/// The share dialog. The card is made when it opens, because a browser only allows
+/// sharing and copying inside the click itself.
+#[derive(Clone, Copy)]
+struct Sharing {
+    dialog: NodeRef<html::Dialog>,
+    quote: RwSignal<Option<Quote>>,
+    card: RwSignal<Card, LocalStorage>,
+    turn: StoredValue<u32>,
+    notice: Notice,
+}
+
+impl Sharing {
+    fn new() -> Self {
+        Self {
+            dialog: NodeRef::new(),
+            quote: RwSignal::new(None),
+            card: RwSignal::new_local(Card::Making),
+            turn: StoredValue::new(0),
+            notice: Notice::new(),
+        }
+    }
+
+    fn open(self, quote: Quote, painter: Option<Rc<Painter>>) {
+        let Some(dialog) = self.dialog.get_untracked() else {
+            return;
+        };
+        self.notice.hold("");
+        self.quote.set(Some(quote));
+        let _ = dialog.show_modal();
+        self.make(painter);
+    }
+
+    fn make(self, painter: Option<Rc<Painter>>) {
+        let Some(quote) = self.quote.get_untracked() else {
+            return;
+        };
+        let turn = self.turn.get_value() + 1;
+        self.turn.set_value(turn);
+        self.card.set(Card::Making);
+        spawn_local(async move {
+            let name = format!("새김-{}.png", quote.author);
+            let made = card::picture(&quote, painter.as_deref())
+                .await
+                .and_then(|blob| Picture::new(&blob, &name));
+            if self.turn.get_value() == turn {
+                self.card
+                    .set(made.map_or(Card::Failed, |picture| Card::Ready(Rc::new(picture))));
+            }
+        });
+    }
+
+    fn close(self) {
+        if let Some(dialog) = self.dialog.get_untracked() {
+            dialog.close();
+        }
+    }
+
+    fn picture(self) -> Option<Rc<Picture>> {
+        self.card.with(|card| match card {
+            Card::Ready(picture) => Some(Rc::clone(picture)),
+            Card::Making | Card::Failed => None,
+        })
+    }
+}
+
 impl Page {
     fn new() -> Self {
         Self {
             wall: RwSignal::new(Wall::default()),
             saved: RwSignal::new(browser::load_saved()),
-            status: RwSignal::new(String::new()),
-            notice_timer: StoredValue::new(None),
+            notice: Notice::new(),
             painter: StoredValue::new_local(None),
         }
-    }
-
-    fn hold(self, text: impl Into<String>) {
-        stop(self.notice_timer);
-        self.status.set(text.into());
-    }
-
-    fn notify(self, text: &str) {
-        self.status.set(text.into());
-        restart(self.notice_timer, NOTICE_FOR, move || {
-            self.status.set(String::new())
-        });
     }
 
     fn move_light(self) {
@@ -79,12 +164,12 @@ impl Page {
         let Some(ticket) = self.wall.try_update(Wall::ask).flatten() else {
             return;
         };
-        self.hold("");
+        self.notice.hold("");
         set_timeout(
             move || {
                 let slow = self.wall.try_update(|wall| wall.mark_slow(ticket));
                 if slow == Some(true) && self.wall.with_untracked(|wall| wall.quote().is_some()) {
-                    self.hold(WAITING);
+                    self.notice.hold(WAITING);
                 }
             },
             SLOW_AFTER,
@@ -103,19 +188,19 @@ impl Page {
                 return;
             }
             if arrived {
-                self.hold("");
+                self.notice.hold("");
                 self.move_light();
             } else if self.wall.with_untracked(|wall| wall.quote().is_some()) {
-                self.hold(format!("{FAILED} {RETRY}"));
+                self.notice.hold(format!("{FAILED} {RETRY}"));
             } else {
-                self.hold(RETRY);
+                self.notice.hold(RETRY);
             }
         });
     }
 
     fn pick(self, quote: Quote) {
         self.wall.update(|wall| wall.pick(quote));
-        self.hold("");
+        self.notice.hold("");
         self.move_light();
     }
 
@@ -162,6 +247,7 @@ impl From<Face<'_>> for Print {
 #[component]
 pub fn App() -> impl IntoView {
     let page = Page::new();
+    let sharing = Sharing::new();
     let canvas = NodeRef::<html::Canvas>::new();
     let drawer = NodeRef::<html::Dialog>::new();
     let clock = || {
@@ -208,13 +294,14 @@ pub fn App() -> impl IntoView {
                 <span>{move || page.saved.with(|saved| saved.quotes().len())}</span>
             </button>
         </header>
-        <WallView page />
+        <WallView page sharing />
         <Drawer page drawer />
+        <ShareSheet page sharing />
     }
 }
 
 #[component]
-fn WallView(page: Page) -> impl IntoView {
+fn WallView(page: Page, sharing: Sharing) -> impl IntoView {
     let print = Memo::new(move |_| page.wall.with(|wall| Print::from(wall.face())));
     let empty = move || page.wall.with(|wall| wall.quote().is_none());
     let is_today = move || {
@@ -287,7 +374,7 @@ fn WallView(page: Page) -> impl IntoView {
                                 let Some(quote) = current() else { return };
                                 let copied = browser::copy(quote.share_text());
                                 spawn_local(async move {
-                                    page.notify(
+                                    page.notice.notify(
                                         if copied.await {
                                             "문장과 이름을 복사했습니다."
                                         } else {
@@ -302,28 +389,18 @@ fn WallView(page: Page) -> impl IntoView {
                         <button
                             class="link"
                             type="button"
+                            aria-haspopup="dialog"
                             disabled=empty
                             on:click=move |_| {
                                 let Some(quote) = current() else { return };
-                                let shared = browser::share(quote.share_text());
-                                spawn_local(async move {
-                                    match shared.await {
-                                        Shared::Sheet => {}
-                                        Shared::Copied => {
-                                            page.notify("이 브라우저에는 공유 창이 없어 문장을 복사했습니다.")
-                                        }
-                                        Shared::Failed => {
-                                            page.notify("공유하지 못했습니다. 문장을 직접 선택해 주세요.")
-                                        }
-                                    }
-                                });
+                                sharing.open(quote, page.painter.get_value());
                             }
                         >
                             "공유"
                         </button>
                     </span>
                 </div>
-                <p class="status" role="status">{page.status}</p>
+                <p class="status" role="status">{page.notice.text}</p>
             </div>
         </main>
     }
@@ -418,6 +495,159 @@ fn Drawer(page: Page, drawer: NodeRef<html::Dialog>) -> impl IntoView {
                         "지운 문장 되돌리기"
                     </button>
                 </p>
+            </div>
+        </dialog>
+    }
+}
+
+#[component]
+fn ShareSheet(page: Page, sharing: Sharing) -> impl IntoView {
+    let notice = sharing.notice;
+    let can_share = browser::can_share_pictures();
+    let not_ready = move || sharing.picture().is_none();
+    let making = move || sharing.card.with(|card| matches!(card, Card::Making));
+    let alt = move || {
+        sharing
+            .quote
+            .with(|quote| quote.as_ref().map(Quote::share_text))
+            .unwrap_or_default()
+    };
+    let share_picture = move |_| {
+        let Some(picture) = sharing.picture() else {
+            return;
+        };
+        let shared = picture.share();
+        spawn_local(async move {
+            if !shared.await {
+                notice.notify("이미지를 공유하지 못했습니다. 이미지 저장을 이용해 주세요.");
+            }
+        });
+    };
+    let copy_picture = move |_| {
+        let Some(picture) = sharing.picture() else {
+            return;
+        };
+        let copied = picture.copy();
+        spawn_local(async move {
+            notice.notify(if copied.await {
+                "이미지를 복사했습니다."
+            } else {
+                "이미지를 복사하지 못했습니다. 이미지 저장을 이용해 주세요."
+            });
+        });
+    };
+    let share_text = move |_| {
+        let Some(text) = sharing
+            .quote
+            .with_untracked(|quote| quote.as_ref().map(Quote::share_text))
+        else {
+            return;
+        };
+        let shared = browser::share(text);
+        spawn_local(async move {
+            match shared.await {
+                Shared::Sheet => {}
+                Shared::Copied => notice.notify("공유 창을 열지 못해 문장을 복사했습니다."),
+                Shared::Failed => notice.notify("문장을 공유하지 못했습니다."),
+            }
+        });
+    };
+
+    view! {
+        <dialog
+            class="sheet"
+            aria-labelledby="sheet-h"
+            node_ref=sharing.dialog
+            on:click=move |event| {
+                if event.target() == event.current_target() {
+                    sharing.close();
+                }
+            }
+        >
+            <div class="sheet-body">
+                <div class="drawer-head">
+                    <h2 id="sheet-h">"문장 공유"</h2>
+                    <button class="link" type="button" on:click=move |_| sharing.close()>
+                        "닫기"
+                    </button>
+                </div>
+                <div class="card" aria-busy=move || making().then_some("true")>
+                    {move || {
+                        sharing
+                            .card
+                            .with(|card| match card {
+                                Card::Making => {
+                                    view! { <p class="card-wait">"이미지를 만드는 중입니다."</p> }
+                                        .into_any()
+                                }
+                                Card::Failed => {
+                                    view! {
+                                        <div class="card-failed">
+                                            <p>"이미지를 만들지 못했습니다."</p>
+                                            <button
+                                                class="btn btn--clear"
+                                                type="button"
+                                                on:click=move |_| sharing.make(page.painter.get_value())
+                                            >
+                                                "다시 만들기"
+                                            </button>
+                                        </div>
+                                    }
+                                        .into_any()
+                                }
+                                Card::Ready(picture) => {
+                                    view! {
+                                        <img
+                                            src=picture.url().to_owned()
+                                            alt=alt
+                                            width="1080"
+                                            height="1080"
+                                        />
+                                    }
+                                        .into_any()
+                                }
+                            })
+                    }}
+                </div>
+                <div class="sheet-actions">
+                    <p class="status" role="status">{notice.text}</p>
+                    <button class="btn" type="button" hidden=!can_share
+                        disabled=not_ready on:click=share_picture>
+                        "이미지 공유"
+                    </button>
+                    <button
+                        class="btn"
+                        class=("btn--clear", can_share)
+                        type="button"
+                        disabled=not_ready
+                        on:click=move |_| {
+                            if let Some(picture) = sharing.picture() {
+                                picture.download();
+                            }
+                        }
+                    >
+                        "이미지 저장"
+                    </button>
+                    <div class="sheet-minor">
+                        <button
+                            class="link"
+                            type="button"
+                            hidden=!browser::can_copy_pictures()
+                            disabled=not_ready
+                            on:click=copy_picture
+                        >
+                            "이미지 복사"
+                        </button>
+                        <button
+                            class="link"
+                            type="button"
+                            hidden=!browser::can_share_text()
+                            on:click=share_text
+                        >
+                            "글로 공유"
+                        </button>
+                    </div>
+                </div>
             </div>
         </dialog>
     }

@@ -1,14 +1,15 @@
 use std::future::Future;
 use std::time::Duration;
 
-use js_sys::{Function, Object, Promise, Reflect};
+use js_sys::{Array, Function, Object, Promise, Reflect};
 use leptos::ev;
 use leptos::prelude::{document, set_timeout_with_handle, window, window_event_listener};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    AbortController, HtmlDocument, HtmlTextAreaElement, RequestCache, RequestInit, Response,
+    AbortController, Blob, CanvasRenderingContext2d, File, FilePropertyBag, HtmlAnchorElement,
+    HtmlCanvasElement, HtmlDocument, HtmlTextAreaElement, RequestCache, RequestInit, Response, Url,
 };
 
 use crate::quote::Quote;
@@ -151,8 +152,15 @@ fn keep_first_of_day(quote: Quote) -> Quote {
 /// Calls `target.name(argument)` if the browser has it. Insecure pages and older
 /// browsers lack `clipboard` and `share`, and the typed bindings would throw there.
 fn promise_from(target: &JsValue, name: &str, argument: &JsValue) -> Option<Promise> {
-    let method: Function = Reflect::get(target, &name.into()).ok()?.dyn_into().ok()?;
-    method.call1(target, argument).ok()?.dyn_into().ok()
+    method(target, name)?
+        .call1(target, argument)
+        .ok()?
+        .dyn_into()
+        .ok()
+}
+
+fn method(target: &JsValue, name: &str) -> Option<Function> {
+    Reflect::get(target, &name.into()).ok()?.dyn_into().ok()
 }
 
 /// The browser call happens before the first await, inside the click that allowed it.
@@ -208,6 +216,128 @@ pub fn share(text: String) -> impl Future<Output = Shared> {
             Shared::Failed
         }
     }
+}
+
+/// A finished card. Its object URL lives as long as the value.
+pub struct Picture {
+    file: File,
+    url: String,
+}
+
+impl Picture {
+    pub fn new(blob: &Blob, name: &str) -> Option<Self> {
+        let options = FilePropertyBag::new();
+        options.set_type("image/png");
+        let file =
+            File::new_with_blob_sequence_and_options(&Array::of1(blob), name, &options).ok()?;
+        let url = Url::create_object_url_with_blob(&file).ok()?;
+        Some(Self { file, url })
+    }
+
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    fn share_data(&self) -> Object {
+        let data = Object::new();
+        let _ = Reflect::set(&data, &"files".into(), &Array::of1(&self.file));
+        data
+    }
+
+    /// False only when sharing broke; closing the sheet is an answer, not a failure.
+    pub fn share(&self) -> impl Future<Output = bool> + use<> {
+        let sheet = promise_from(&window().navigator(), "share", &self.share_data());
+        async move {
+            let Some(sheet) = sheet else { return false };
+            JsFuture::from(sheet)
+                .await
+                .map_or_else(|error| is_abort(&error), |_| true)
+        }
+    }
+
+    pub fn copy(&self) -> impl Future<Output = bool> + use<> {
+        let writing = self.write_to_clipboard();
+        async move {
+            match writing {
+                Some(writing) => JsFuture::from(writing).await.is_ok(),
+                None => false,
+            }
+        }
+    }
+
+    fn write_to_clipboard(&self) -> Option<Promise> {
+        let by_type = Object::new();
+        Reflect::set(&by_type, &"image/png".into(), &self.file).ok()?;
+        let item = method(&window(), "ClipboardItem")?;
+        let item = Reflect::construct(&item, &Array::of1(&by_type)).ok()?;
+        let clipboard = Reflect::get(&window().navigator(), &"clipboard".into()).ok()?;
+        promise_from(&clipboard, "write", &Array::of1(&item))
+    }
+
+    pub fn download(&self) {
+        if let Ok(link) = document().create_element("a")
+            && let Ok(link) = link.dyn_into::<HtmlAnchorElement>()
+        {
+            link.set_href(&self.url);
+            link.set_download(&self.file.name());
+            link.click();
+        }
+    }
+}
+
+impl Drop for Picture {
+    fn drop(&mut self) {
+        let _ = Url::revoke_object_url(&self.url);
+    }
+}
+
+/// Asked with an empty PNG, so the dialog knows its buttons before the card is made.
+pub fn can_share_pictures() -> bool {
+    let navigator = window().navigator();
+    let probe = Blob::new()
+        .ok()
+        .and_then(|blob| Picture::new(&blob, "card.png"));
+    probe
+        .zip(method(&navigator, "canShare"))
+        .and_then(|(probe, can)| can.call1(&navigator, &probe.share_data()).ok())
+        .is_some_and(|answer| answer.is_truthy())
+}
+
+pub fn can_copy_pictures() -> bool {
+    method(&window(), "ClipboardItem").is_some()
+}
+
+pub fn can_share_text() -> bool {
+    method(&window().navigator(), "share").is_some()
+}
+
+/// The value of a custom property declared in `styles/tokens.css`.
+pub fn token(name: &str) -> String {
+    document()
+        .document_element()
+        .and_then(|root| window().get_computed_style(&root).ok()?)
+        .and_then(|style| style.get_property_value(name).ok())
+        .map(|value| value.trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// Canvas text does not wait for web fonts. A font that fails leaves the fallback face.
+pub async fn load_font(font: &str, text: &str) {
+    let _ = JsFuture::from(document().fonts().load_with_text(font, text)).await;
+}
+
+/// Older browsers ignore `letterSpacing` on a canvas and draw the text untracked.
+pub fn track(pen: &CanvasRenderingContext2d, pixels: f64) {
+    let _ = Reflect::set(pen, &"letterSpacing".into(), &format!("{pixels}px").into());
+}
+
+pub async fn png(canvas: &HtmlCanvasElement) -> Option<Blob> {
+    let made = Promise::new(&mut |resolve, reject| {
+        if let Err(error) = canvas.to_blob(&resolve) {
+            let _ = reject.call1(&JsValue::NULL, &error);
+        }
+    });
+    JsFuture::from(made).await.ok()?.dyn_into().ok()
 }
 
 fn is_abort(error: &JsValue) -> bool {

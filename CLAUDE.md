@@ -24,7 +24,8 @@ Leptos 0.8 CSR 앱이다. 규칙은 웹 타입이 없는 모듈에 두고 네이
 - `src/wall.rs`: 벽에 걸린 명언 한 자리의 상태 기계. 요청마다 `Ticket`을 발급해 늦은 응답을 버린다.
 - `src/saved.rs`: 저장 목록(최신순)과 되돌리기.
 - `src/light.rs`, `src/light.frag`: 시각에 따른 빛 계산과 WebGL 그리기. WebGL이 없어도 화면은 동작한다.
-- `src/browser.rs`: `localStorage`, `fetch`, 클립보드, 공유, 시계를 만지는 유일한 모듈.
+- `src/card.rs`: 공유용 정사각 이미지. 줄바꿈과 글자 크기 계산, 캔버스 그리기. 빛은 벽의 WebGL 캔버스를 잠깐 빌려 그린다.
+- `src/browser.rs`: `localStorage`, `fetch`, 클립보드, 공유, 파일 저장, 시계를 만지는 유일한 모듈.
 - `src/app.rs`: Leptos 컴포넌트.
 
 CSS는 `styles/`의 세 파일이다. Trunk가 `@import`를 따라가지 않으므로 `index.html`에서 각각 링크한다. 색·글꼴·크기는 `styles/tokens.css`에만 선언하고, `styles/style.css` 첫머리의 Hallmark 주석은 hallmark 스킬의 검사 도구가 읽으므로 지우지 않는다.
@@ -43,7 +44,7 @@ CSS는 `styles/`의 세 파일이다. Trunk가 `@import`를 따라가지 않으�
 - 랜덤 명언
 - 오늘의 명언: 하루 동안 같은 명언을 유지
 - 즐겨찾기: 기기에 저장
-- 복사·공유
+- 복사·공유: 공유는 창에서 이미지 카드(1080×1080)나 글로 보낸다
 
 ## 디자인
 

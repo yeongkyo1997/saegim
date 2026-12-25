@@ -113,6 +113,21 @@ impl Painter {
             self.canvas.set_width(width);
             self.canvas.set_height(height);
         }
+        self.paint(width, height);
+    }
+
+    /// Paints a square of the current light, hands it to `take`, then restores the wall.
+    /// Browsers cap live WebGL contexts, so the card borrows this one.
+    pub fn lend<T>(&self, side: u32, take: impl FnOnce(&HtmlCanvasElement) -> T) -> T {
+        self.canvas.set_width(side);
+        self.canvas.set_height(side);
+        self.paint(side, side);
+        let taken = take(&self.canvas);
+        self.draw();
+        taken
+    }
+
+    fn paint(&self, width: u32, height: u32) {
         let (hour, minute) = browser::local_time();
         let light = light_at(hour, minute);
         let (gl, at) = (&self.gl, &self.uniforms);

@@ -80,6 +80,7 @@ impl Page {
         let Some(ticket) = self.wall.try_update(Wall::ask).flatten() else {
             return;
         };
+        self.hold("");
         set_timeout(
             move || {
                 let slow = self.wall.try_update(|wall| wall.mark_slow(ticket));

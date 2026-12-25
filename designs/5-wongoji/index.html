@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새김: 원고지에 옮긴 한 문장</title>
+<meta name="description" content="한국어 명언을 원고지 한 칸에 한 자씩 옮겨 적는 곳">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans+KR:wght@400;500&family=Orbit&display=swap">
+<link rel="stylesheet" href="./style.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<main class="container">
+  <header class="block">
+    <h1 class="mark">새김</h1>
+    <p class="cell"><span class="label">쓴 날</span> <span data-date>오늘</span></p>
+    <p class="cell"><span class="label">글자 수</span> <span class="num" data-measure>5자</span></p>
+    <p class="cell"><a href="#kept"><span class="label">모은 원고</span> <span><span class="num" data-count>0</span>편</span></a></p>
+  </header>
+  <section data-card data-state="ready" aria-label="명언">
+    <div class="dim"><span class="num" data-span>20칸</span></div>
+    <figure class="sheet">
+      <div class="grid" data-grid aria-hidden="true"></div>
+      <blockquote class="plain"><p data-message>이봐, 해봤어?</p></blockquote>
+    </figure>
+    <div class="foot">
+      <p class="who"><span class="visually-hidden" data-author>정주영</span> <span data-profile>한국 기업가, 현대그룹 창업자</span></p>
+      <div class="actions">
+        <button class="link" type="button" data-act="copy">복사</button>
+        <button class="link" type="button" data-act="share">공유</button>
+        <button class="btn" type="button" data-act="save">저장하기</button>
+        <button class="btn" type="button" data-act="today">오늘의 명언</button>
+        <button class="btn btn--primary" type="button" data-act="next">새 원고</button>
+      </div>
+      <p class="status" role="status" data-status></p>
+    </div>
+  </section>
+  <section class="kept" id="kept" data-list>
+    <div class="kept-head"><h2>모은 원고</h2><button class="link" type="button" data-act="undo" hidden>지운 원고 되돌리기</button></div>
+    <p class="empty" data-empty>아직 모은 원고가 없습니다. 위에서 저장하기를 누르면 이 목록에 한 줄씩 적힙니다.</p>
+    <ul class="rows" data-items hidden></ul>
+    <template><li><button class="row" type="button" data-pick><span class="row-text" data-message></span> <span class="row-name" data-author></span> <span class="num" data-chars></span></button><button class="link" type="button" data-remove>지우기</button></li></template>
+  </section>
+</main>
+<script src="../shared/quotes.js"></script>
+<script>
+(() => {
+  const root = document.querySelector('[data-card]'), grid = root.querySelector('[data-grid]');
+  const narrow = matchMedia('(max-width: 48rem)');
+  const put = (n, t) => { document.querySelector('[data-' + n + ']').textContent = t; };
+  put('date', (Saegim.now.getMonth() + 1) + '월 ' + Saegim.now.getDate() + '일');
+  root.querySelectorAll('.plain').forEach((el) => el.classList.add('visually-hidden'));
+  let quote = null;
+  /* 원고지 쓰기: 첫 칸을 비우고, 줄 첫머리의 빈칸은 버리고, 쉼표와 마침표는 줄 첫머리에 두지 않으며 그 뒤를 띄우지 않는다. */
+  const compose = (text, cols) => {
+    const cells = [''];
+    for (const ch of text) {
+      const start = cells.length % cols === 0, last = cells[cells.length - 1];
+      if (ch === ' ') { if (!start && !/[.,]$/.test(last)) cells.push(''); }
+      else if (start && /[.,?!]/.test(ch)) cells[cells.length - 1] = last + ch;
+      else if (/\d/.test(ch) && /^\d$/.test(last)) cells[cells.length - 1] = last + ch;
+      else cells.push(ch);
+    }
+    return cells;
+  };
+  const lay = () => {
+    const cols = narrow.matches ? 10 : 20, cells = compose(quote ? quote.message : '', cols);
+    const author = quote ? quote.author : '', gap = author.lastIndexOf(' ');
+    const names = author.length < cols || gap < 0 ? [author] : [author.slice(0, gap), author.slice(gap + 1)];
+    const used = Math.ceil(cells.length / cols), rows = Math.max(narrow.matches ? 7 : 5, used + 1 + names.length);
+    while (cells.length < rows * cols) cells.push('');
+    names.forEach((name, n) => [...name].forEach((ch, i) => { cells[(rows - names.length + n) * cols + cols - 1 - name.length + i] = ch.trim(); }));
+    grid.replaceChildren(...Array.from({ length: rows }, (_, r) => {
+      const row = document.createElement('div'); row.className = 'grid-row';
+      row.append(...cells.slice(r * cols, (r + 1) * cols).map((ch) => {
+        const c = document.createElement('span'); c.textContent = ch;
+        if (/^[.,]$/.test(ch)) c.className = 'mark-low'; else if (ch.length > 1) c.className = 'pair';
+        return c;
+      }));
+      return row;
+    }));
+    put('measure', Saegim.count(quote && quote.author ? quote.message : '') + '자');
+    put('span', cols + '칸');
+  };
+  lay();
+  const sheet = Saegim.card(root, { onPaint: (q) => { quote = q; lay(); } });
+  narrow.addEventListener('change', lay);
+  Saegim.list(document.querySelector('[data-list]'), { onPick: (q) => { sheet.show(q); scrollTo(0, 0); } });
+})();
+</script>
+</body>
+</html>

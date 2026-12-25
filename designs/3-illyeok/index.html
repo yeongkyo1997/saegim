@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새김: 하루 한 장 일력</title>
+<meta name="description" content="날마다 한 장씩 넘기는 일력에 한국어 명언 한 문장">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@900&family=Noto+Sans+KR:wght@400;700&family=Ultra&display=swap">
+<link rel="stylesheet" href="./style.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<main>
+  <div class="desk">
+    <section class="sheet" id="today" data-state="ready" data-len="s" aria-labelledby="today-h">
+      <header class="top"><h1 class="mark" id="today-h">새김 일력</h1><p class="month" data-month>오늘</p><a class="link" href="#kept">뜯어 둔 장 <span data-count>0</span></a></header>
+      <div class="date"><p class="num" data-day>1</p><p class="week" data-week>하루 한 장</p></div>
+      <div class="say">
+        <blockquote class="quote"><p data-message>이봐, 해봤어?</p></blockquote>
+        <p class="by"><span class="author" data-author>정주영</span> <span data-profile>한국 기업가, 현대그룹 창업자</span></p>
+      </div>
+      <div class="actions">
+        <button class="under" type="button" data-act="save">저장하기</button>
+        <button class="under" type="button" data-act="copy">복사</button>
+        <button class="under" type="button" data-act="share">공유</button>
+        <button class="under retry" type="button" data-act="retry">다시 시도</button>
+        <p class="status" role="status" data-status></p>
+      </div>
+    </section>
+    <section class="extra" id="extra" data-state="ready" data-len="m" aria-labelledby="extra-h">
+      <h2 id="extra-h">한 장 더</h2>
+      <div class="say">
+        <blockquote class="quote"><p data-message>우연은 준비된 마음에게만 미소 짓는다.</p></blockquote>
+        <p class="by"><span class="author" data-author>루이 파스퇴르</span> <span data-profile>프랑스 생물학자, 화학자</span></p>
+      </div>
+      <div class="actions">
+        <button class="btn" type="button" data-act="next">다른 문장 뽑기</button>
+        <button class="under" type="button" data-act="save">저장하기</button>
+        <button class="under" type="button" data-act="copy">복사</button>
+        <button class="under" type="button" data-act="share">공유</button>
+        <p class="status" role="status" data-status></p>
+      </div>
+    </section>
+  </div>
+  <section class="kept" id="kept" data-list>
+    <div class="kept-head"><h2>뜯어 둔 장</h2><button class="under" type="button" data-act="undo" hidden>버린 장 되돌리기</button></div>
+    <p class="empty" data-empty>아직 뜯어 둔 장이 없습니다. 오늘 장이나 빨간 장에서 저장하기를 누르면 여기에 쌓입니다.</p>
+    <ul class="rows" data-items hidden></ul>
+    <template><li><button class="row" type="button" data-pick><span class="row-text" data-message></span> <span class="row-name" data-author></span></button><button class="under" type="button" data-remove>버리기</button></li></template>
+  </section>
+</main>
+<script src="../shared/quotes.js"></script>
+<script>
+(() => {
+  const d = Saegim.now, put = (n, t) => { document.querySelector('[data-' + n + ']').textContent = t; };
+  put('month', d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월');
+  put('day', d.getDate());
+  put('week', new Intl.DateTimeFormat('ko', { weekday: 'long' }).format(d));
+  Saegim.card(document.getElementById('today'), { mode: 'today' });
+  const extra = Saegim.card(document.getElementById('extra'), { mode: 'random', avoid: () => Saegim.today().catch(() => null) });
+  Saegim.list(document.querySelector('[data-list]'), { onPick: (q) => { extra.show(q); document.getElementById('extra').scrollIntoView({ block: 'nearest' }); } });
+})();
+</script>
+</body>
+</html>

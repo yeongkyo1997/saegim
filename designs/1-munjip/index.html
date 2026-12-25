@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새김: 세로로 읽는 문집</title>
+<meta name="description" content="한국어 명언을 세로쓰기로 한 줄씩 읽고 간직하는 곳">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Serif+KR:wght@400&family=Song+Myung&display=swap">
+<link rel="stylesheet" href="./style.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<main class="book">
+  <header class="spine">
+    <p class="mark">새김</p>
+    <p class="date" data-date>오늘</p>
+  </header>
+  <section class="page" data-card data-state="ready" data-len="s">
+    <h1 class="visually-hidden">오늘의 명언과 다른 명언</h1>
+    <figure class="leaf">
+      <blockquote class="quote"><p data-set>이봐、해봤어？</p><p class="visually-hidden" data-message>이봐, 해봤어?</p></blockquote>
+      <figcaption><span class="author" data-author>정주영</span> <span class="profile" data-profile>한국 기업가, 현대그룹 창업자</span></figcaption>
+    </figure>
+    <div class="foot">
+      <div class="actions">
+        <button class="btn btn--primary" type="button" data-act="next">다음 장</button>
+        <button class="btn" type="button" data-act="today">오늘의 명언</button>
+        <span class="minor">
+          <button class="link" type="button" data-act="save">저장하기</button>
+          <button class="link" type="button" data-act="copy">복사</button>
+          <button class="link" type="button" data-act="share">공유</button>
+        </span>
+      </div>
+      <p class="status" role="status" data-status></p>
+    </div>
+  </section>
+  <section class="kept" data-list aria-labelledby="kept-h">
+    <div class="kept-head"><h2 id="kept-h">간직한 문장 <span data-count>0</span></h2><button class="link" type="button" data-act="undo" hidden>지운 문장 되돌리기</button></div>
+    <p class="empty" data-empty>아직 간직한 문장이 없습니다. 마음에 드는 장에서 저장하기를 누르면 이 자리에 한 줄씩 꽂힙니다.</p>
+    <ul class="lines" data-items tabindex="0" aria-label="간직한 문장 목록" hidden></ul>
+    <template><li><button class="line" type="button" data-pick><span class="line-text" data-message></span> <span class="line-name" data-author></span></button><button class="drop" type="button" data-remove>지우기</button></li></template>
+  </section>
+</main>
+<script src="../shared/quotes.js"></script>
+<script>
+(() => {
+  const units = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+  const read = (n) => (n < 10 ? units[n] : (n < 20 ? '' : units[Math.floor(n / 10)]) + '십' + units[n % 10]);
+  const month = { 6: '유', 10: '시' }[Saegim.now.getMonth() + 1] || read(Saegim.now.getMonth() + 1);
+  document.querySelector('[data-date]').textContent = month + '월 ' + read(Saegim.now.getDate()) + '일';
+  /* 세로쓰기: 쉼표는 모점, 마침표는 고리점으로 바꾸고 두 자리까지의 숫자는 한 칸에 바로 세운다. */
+  const upright = (t) => {
+    const out = document.createDocumentFragment();
+    const text = t.replace(/,( |$)/g, '、').replace(/(?<!\.)\.( |$)/g, '。').replace(/\?/g, '？').replace(/!/g, '！').replace(/%/g, '％');
+    text.split(/((?<!\d)\d{1,2}(?!\d))/).forEach((piece, i) => {
+      if (i % 2 === 0) { out.append(piece); return; }
+      const n = document.createElement('span'); n.className = 'tcy'; n.textContent = piece; out.append(n);
+    });
+    return out;
+  };
+  const root = document.querySelector('[data-card]');
+  const set = root.querySelector('[data-set]'); set.setAttribute('aria-hidden', 'true');
+  const quote = root.querySelector('.quote'), leaf = root.querySelector('.leaf'), profile = root.querySelector('[data-profile]');
+  const fit = () => {
+    quote.style.fontSize = '';
+    const room = root.clientWidth - 2 * parseFloat(getComputedStyle(root).paddingLeft);
+    let size = parseFloat(getComputedStyle(quote).fontSize);
+    const wide = () => quote.offsetWidth + leaf.querySelector('figcaption').offsetWidth + 64;
+    while (size > 20 && wide() > room) { size *= 0.95; quote.style.fontSize = size + 'px'; }
+  };
+  const page = Saegim.card(root, { onPaint: (q) => { set.replaceChildren(upright(q.message)); profile.replaceChildren(upright(q.authorProfile)); fit(); } });
+  document.fonts.addEventListener('loadingdone', fit); new ResizeObserver(fit).observe(root);
+  Saegim.list(document.querySelector('[data-list]'), { format: upright, onPick: (q) => { page.show(q); root.scrollIntoView({ block: 'nearest' }); } });
+})();
+</script>
+</body>
+</html>

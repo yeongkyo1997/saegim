@@ -21,7 +21,6 @@
   --radius-card: 22px; --radius-inner: 12px; --radius-pill: 999px; --rule-hair: 1px;
   --tracking-display: -0.032em; --display-weight: 400;
 }
-/* 새김: 한글 서체와 창빛 */
 :root {
   --font-display: "Gothic A1", ui-sans-serif, system-ui, sans-serif; --font-outlier: var(--font-body); --font-body: "Gothic A1", ui-sans-serif, system-ui, sans-serif;
   --display-weight: 300; --tracking-display: -0.035em;

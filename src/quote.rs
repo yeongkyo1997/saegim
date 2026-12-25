@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// The same JSON as the API response and the values already in localStorage.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(try_from = "Unchecked")]
 pub struct Quote {
@@ -48,7 +47,6 @@ impl Quote {
     }
 }
 
-/// Picks the type size of a sentence on the wall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LengthClass {
     S,

@@ -2,12 +2,10 @@ use serde::Serialize;
 
 use crate::quote::Quote;
 
-/// The quotes a visitor kept, newest first.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(transparent)]
 pub struct Saved(Vec<Quote>);
 
-/// A removed quote and where it was, for undo.
 #[derive(Clone, Debug)]
 pub struct Removed {
     quote: Quote,
@@ -15,7 +13,6 @@ pub struct Removed {
 }
 
 impl Saved {
-    /// Reads stored JSON. A broken entry is dropped without losing the others.
     pub fn parse(json: &str) -> Self {
         let entries: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
         let mut saved = Self::default();

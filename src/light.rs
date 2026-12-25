@@ -1,5 +1,3 @@
-//! Window light: its angle and colour come from the local time.
-
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -74,7 +72,6 @@ pub struct Painter {
 }
 
 impl Painter {
-    /// `None` when WebGL is unavailable. The page works without the light.
     pub fn new(canvas: HtmlCanvasElement) -> Option<Rc<Self>> {
         let options = WebGlContextAttributes::new();
         options.set_alpha(false);
@@ -128,7 +125,6 @@ impl Painter {
         gl.draw_arrays(Gl::TRIANGLES, 0, 3);
     }
 
-    /// Moves the light once, to the other side of where it last rested.
     pub fn sweep(self: &Rc<Self>) {
         if let Some(frame) = self.frame.take() {
             frame.cancel();
@@ -181,7 +177,6 @@ fn link(gl: &Gl) -> Option<Uniforms> {
         return None;
     }
     gl.use_program(Some(&program));
-    // One triangle that covers the whole canvas.
     let corners = js_sys::Float32Array::from([-1.0, -1.0, 3.0, -1.0, -1.0, 3.0].as_slice());
     gl.bind_buffer(Gl::ARRAY_BUFFER, gl.create_buffer().as_ref());
     gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &corners, Gl::STATIC_DRAW);

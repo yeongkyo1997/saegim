@@ -7,7 +7,6 @@ pub enum Source {
     Saved,
 }
 
-/// Identifies one request, so that an answer to an abandoned one is ignored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ticket(u64);
 
@@ -22,7 +21,6 @@ enum Phase {
     Failed,
 }
 
-/// The one quote on the wall.
 #[derive(Debug, Default)]
 pub struct Wall {
     shown: Option<(Quote, Source)>,
@@ -43,7 +41,6 @@ pub enum Face<'a> {
 }
 
 impl Wall {
-    /// Starts a request, unless one is already running.
     pub fn ask(&mut self) -> Option<Ticket> {
         if self.is_loading() {
             return None;
@@ -57,7 +54,6 @@ impl Wall {
         Some(ticket)
     }
 
-    /// Returns whether the request is still the one being waited for.
     pub fn mark_slow(&mut self, ticket: Ticket) -> bool {
         match &mut self.phase {
             Phase::Loading {
@@ -71,7 +67,6 @@ impl Wall {
         }
     }
 
-    /// Returns whether the answer was taken. A failure keeps the quote already shown.
     pub fn settle<E>(&mut self, ticket: Ticket, source: Source, result: Result<Quote, E>) -> bool {
         if !matches!(self.phase, Phase::Loading { ticket: current, .. } if current == ticket) {
             return false;
@@ -86,7 +81,6 @@ impl Wall {
         true
     }
 
-    /// Shows a saved quote and abandons any pending request.
     pub fn pick(&mut self, quote: Quote) {
         self.shown = Some((quote, Source::Saved));
         self.phase = Phase::Idle;

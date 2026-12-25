@@ -55,7 +55,6 @@ impl Page {
         }
     }
 
-    /// A status line that stays until something replaces it.
     fn hold(self, text: impl Into<String>) {
         stop(self.notice_timer);
         self.status.set(text.into());
@@ -127,7 +126,6 @@ impl Page {
     }
 }
 
-/// What the wall says, as text.
 #[derive(Clone, PartialEq)]
 struct Print {
     state: &'static str,
@@ -172,7 +170,6 @@ pub fn App() -> impl IntoView {
     };
     let hour = RwSignal::new(clock());
 
-    // The first quote waits for the canvas so that its arrival can move the light.
     Effect::new(move |_| {
         if let Some(canvas) = canvas.get() {
             page.painter.set_value(Painter::new(canvas));
@@ -347,7 +344,6 @@ fn Drawer(page: Page, drawer: NodeRef<html::Dialog>) -> impl IntoView {
             return;
         };
         removed.set(Some(gone));
-        // The button is still hidden until the next frame.
         request_animation_frame(move || {
             if let Some(undo) = undo.get_untracked() {
                 let _ = undo.focus();
@@ -387,41 +383,42 @@ fn Drawer(page: Page, drawer: NodeRef<html::Dialog>) -> impl IntoView {
             aria-labelledby="drawer-h"
             node_ref=drawer
             on:click=move |event| {
-                // Only a click on the backdrop targets the dialog itself.
                 if event.target() == event.current_target() {
                     close();
                 }
             }
         >
-            <div class="drawer-head">
-                <h2 id="drawer-h">"저장한 문장"</h2>
-                <button class="link" type="button" on:click=move |_| close()>
-                    "닫기"
-                </button>
-            </div>
-            <p class="empty" hidden=move || !none()>
-                "아직 저장한 문장이 없습니다. 다시 읽고 싶은 문장에서 저장하기를 누르면 여기에 모입니다."
-            </p>
-            <ul class="rows" hidden=none>
-                {move || {
-                    page.saved.with(|saved| saved.quotes().iter().cloned().map(row).collect_view())
-                }}
-            </ul>
-            <p class="undo">
-                <button
-                    class="link"
-                    type="button"
-                    node_ref=undo
-                    hidden=move || removed.with(Option::is_none)
-                    on:click=move |_| {
-                        if let Some(gone) = removed.try_update(Option::take).flatten() {
-                            page.change_saved(|saved| saved.restore(gone));
+            <div class="drawer-body">
+                <div class="drawer-head">
+                    <h2 id="drawer-h">"저장한 문장"</h2>
+                    <button class="link" type="button" on:click=move |_| close()>
+                        "닫기"
+                    </button>
+                </div>
+                <p class="empty" hidden=move || !none()>
+                    "아직 저장한 문장이 없습니다. 다시 읽고 싶은 문장에서 저장하기를 누르면 여기에 모입니다."
+                </p>
+                <ul class="rows" hidden=none>
+                    {move || {
+                        page.saved.with(|saved| saved.quotes().iter().cloned().map(row).collect_view())
+                    }}
+                </ul>
+                <p class="undo">
+                    <button
+                        class="link"
+                        type="button"
+                        node_ref=undo
+                        hidden=move || removed.with(Option::is_none)
+                        on:click=move |_| {
+                            if let Some(gone) = removed.try_update(Option::take).flatten() {
+                                page.change_saved(|saved| saved.restore(gone));
+                            }
                         }
-                    }
-                >
-                    "지운 문장 되돌리기"
-                </button>
-            </p>
+                    >
+                        "지운 문장 되돌리기"
+                    </button>
+                </p>
+            </div>
         </dialog>
     }
 }

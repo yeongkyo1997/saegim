@@ -1,5 +1,3 @@
-//! Every touch of storage, network, clipboard, share sheet and clock.
-
 use std::future::Future;
 use std::time::Duration;
 
@@ -21,7 +19,6 @@ const TODAY_KEY: &str = "saegim.today";
 const SAVED_KEY: &str = "saegim.saved";
 const TIMEOUT: Duration = Duration::from_secs(8);
 
-/// Hour and minute on the visitor's clock.
 pub fn local_time() -> (u32, u32) {
     let now = js_sys::Date::new_0();
     (now.get_hours(), now.get_minutes())
@@ -45,7 +42,6 @@ fn read(key: &str) -> Option<String> {
     window().local_storage().ok()??.get_item(key).ok()?
 }
 
-/// Where storage is blocked or full, the value lasts only as long as the page.
 fn write(key: &str, value: &impl Serialize) {
     if let Ok(Some(storage)) = window().local_storage()
         && let Ok(json) = serde_json::to_string(value)
@@ -62,7 +58,6 @@ pub fn store_saved(saved: &Saved) {
     write(SAVED_KEY, saved);
 }
 
-/// Calls back when another tab changes the saved list.
 pub fn on_saved_elsewhere(changed: impl Fn() + 'static) {
     let _ = window_event_listener(ev::storage, move |event| {
         if event.key().as_deref() == Some(SAVED_KEY) {
@@ -71,7 +66,6 @@ pub fn on_saved_elsewhere(changed: impl Fn() + 'static) {
     });
 }
 
-/// A page left open past midnight reloads when it is looked at again.
 pub fn reload_on_new_day() {
     let opened = day_key();
     let _ = window_event_listener(ev::visibilitychange, move |_| {
@@ -112,7 +106,6 @@ async fn request() -> Result<Quote, Unavailable> {
     answer
 }
 
-/// Asks again, twice at most, while the answer repeats the quote already shown.
 pub async fn random_quote(shown: Option<&Quote>) -> Result<Quote, Unavailable> {
     let mut quote = request().await?;
     for _ in 0..2 {
@@ -140,16 +133,19 @@ pub async fn todays_quote() -> Result<Quote, Unavailable> {
         return Ok(quote);
     }
     let quote = request().await?;
-    // Another request or tab may have stored today's quote while this one was in flight.
+    Ok(keep_first_of_day(quote))
+}
+
+fn keep_first_of_day(quote: Quote) -> Quote {
     if let Some(first) = kept_today() {
-        return Ok(first);
+        return first;
     }
     let daily = Daily {
         day: day_key(),
         quote,
     };
     write(TODAY_KEY, &daily);
-    Ok(daily.quote)
+    daily.quote
 }
 
 /// Calls `target.name(argument)` if the browser has it. Insecure pages and older
@@ -189,7 +185,6 @@ fn copy_by_selection(text: &str) -> Option<bool> {
 }
 
 pub enum Shared {
-    /// The share sheet took it, or the visitor closed the sheet.
     Sheet,
     Copied,
     Failed,

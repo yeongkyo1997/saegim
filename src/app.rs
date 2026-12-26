@@ -301,6 +301,42 @@ pub fn App() -> impl IntoView {
 }
 
 #[component]
+fn Music(page: Page) -> impl IntoView {
+    let audio = NodeRef::<html::Audio>::new();
+    let playing = RwSignal::new(false);
+    let toggle = move |_| {
+        let Some(audio) = audio.get_untracked() else {
+            return;
+        };
+        if playing.get_untracked() {
+            let _ = audio.pause();
+            return;
+        }
+        let played = browser::play(audio);
+        spawn_local(async move {
+            if !played.await {
+                page.notice
+                    .notify("음악을 재생하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+            }
+        });
+    };
+
+    view! {
+        <button class="link" type="button" on:click=toggle>
+            {move || if playing.get() { "음악 끄기" } else { "음악 켜기" }}
+        </button>
+        <audio
+            src="window-light.mp3"
+            preload="none"
+            loop
+            node_ref=audio
+            on:play=move |_| playing.set(true)
+            on:pause=move |_| playing.set(false)
+        ></audio>
+    }
+}
+
+#[component]
 fn WallView(page: Page, sharing: Sharing) -> impl IntoView {
     let print = Memo::new(move |_| page.wall.with(|wall| Print::from(wall.face())));
     let empty = move || page.wall.with(|wall| wall.quote().is_none());
@@ -398,6 +434,7 @@ fn WallView(page: Page, sharing: Sharing) -> impl IntoView {
                         >
                             "공유"
                         </button>
+                        <Music page />
                     </span>
                 </div>
                 <p class="status" role="status">{page.notice.text}</p>

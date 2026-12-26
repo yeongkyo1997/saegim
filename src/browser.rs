@@ -9,7 +9,8 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
     AbortController, Blob, CanvasRenderingContext2d, File, FilePropertyBag, HtmlAnchorElement,
-    HtmlCanvasElement, HtmlDocument, HtmlTextAreaElement, RequestCache, RequestInit, Response, Url,
+    HtmlAudioElement, HtmlCanvasElement, HtmlDocument, HtmlTextAreaElement, RequestCache,
+    RequestInit, Response, Url,
 };
 
 use crate::quote::Quote;
@@ -309,6 +310,26 @@ pub fn can_copy_pictures() -> bool {
 
 pub fn can_share_text() -> bool {
     method(&window().navigator(), "share").is_some()
+}
+
+/// False only when the music broke; turning it off while it loads is an answer, not a failure.
+/// A broken element refuses every later attempt until it is loaded again.
+pub fn play(audio: HtmlAudioElement) -> impl Future<Output = bool> {
+    if audio.error().is_some() {
+        audio.load();
+    }
+    let started = audio.play();
+    async move {
+        let played = match started {
+            Ok(started) => JsFuture::from(started).await,
+            Err(error) => Err(error),
+        };
+        let fine = played.map_or_else(|error| is_abort(&error), |_| true);
+        if !fine {
+            let _ = audio.pause();
+        }
+        fine
+    }
 }
 
 /// The value of a custom property declared in `styles/tokens.css`.
